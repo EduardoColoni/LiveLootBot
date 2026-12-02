@@ -33,13 +33,13 @@ def test_mensagem_chega_na_twitch_com_o_texto_do_claim(api, repo, streamer, twit
     assert "@fulano" in twitch.mensagens[0]["message"] and "!claim" in twitch.mensagens[0]["message"]
 
 
-def test_mensagem_de_claim_anuncia_o_prazo_de_30_segundos(api, repo, streamer, twitch):
+def test_mensagem_de_claim_anuncia_o_prazo_de_20_segundos(api, repo, streamer, twitch):
     _gravar_token_do_bot(repo, streamer, twitch)
 
     _enviar(api)
 
     texto = twitch.mensagens[0]["message"]
-    assert "30 segundos" in texto
+    assert "20 segundos" in texto
     assert "1 minuto" not in texto
 
 

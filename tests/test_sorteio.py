@@ -111,7 +111,7 @@ def test_sorteio_com_espectador_grava_o_ganhador(conn, repo, streamer, interacao
 
 
 
-def test_bot_espera_30_segundos_pelo_claim_antes_de_conferir(conn, repo, streamer, interacao, chat_twitch,
+def test_bot_espera_20_segundos_pelo_claim_antes_de_conferir(conn, repo, streamer, interacao, chat_twitch,
                                                             redis_teste, monkeypatch):
     """Registra, na ordem, as esperas do laço e as mensagens do chat."""
     from src.bot.commands.raffle_commands import Raffle
@@ -134,8 +134,68 @@ def test_bot_espera_30_segundos_pelo_claim_antes_de_conferir(conn, repo, streame
     _iniciar_sorteio(Raffle(bot=None), interacao)
 
     chamada = linha_do_tempo.index(("chat", "claim"))
-    assert linha_do_tempo[chamada + 1] == ("espera", 30)
+    assert linha_do_tempo[chamada + 1] == ("espera", 20)
     assert linha_do_tempo[chamada + 2] == ("chat", "winner")
+
+
+def _moeda_sempre_sem_premio(monkeypatch, linha_do_tempo):
+    """O sorteio binário sempre diz "sem prêmio"; as esperas entram na linha do tempo."""
+    from src.bot.services import raffle_service
+
+    async def espera(segundos):
+        linha_do_tempo.append(("espera", segundos))
+
+    def escolha(opcoes):
+        return False if opcoes == [True, False] else opcoes[0]
+
+    monkeypatch.setattr(raffle_service, "asyncio", types.SimpleNamespace(sleep=espera, to_thread=asyncio.to_thread))
+    monkeypatch.setattr(raffle_service, "random", types.SimpleNamespace(choice=escolha))
+
+
+def _viewer_sempre_responde(chat_twitch, redis_teste, streamer, linha_do_tempo):
+    def responde(params):
+        linha_do_tempo.append(("chat", params["message_control"]))
+        if params["message_control"] == "claim":
+            redis_teste.set(f"claim:twitch:{streamer['platform_id']}:555", "fulano", ex=60)
+    chat_twitch.ao_enviar = responde
+
+
+def test_primeira_rodada_sempre_tem_premio(conn, repo, streamer, interacao, chat_twitch, redis_teste, monkeypatch, sql):
+    from src.bot.commands.raffle_commands import Raffle
+    linha_do_tempo = []
+    _moeda_sempre_sem_premio(monkeypatch, linha_do_tempo)
+    _viewer_sempre_responde(chat_twitch, redis_teste, streamer, linha_do_tempo)
+    _cadastrar_item(conn, streamer["guild_id"])
+    repo.insert_user(streamer["streamer_id"], "d1", "555", "fulano_discord", "fulano")
+
+    _iniciar_sorteio(Raffle(bot=None), interacao)
+
+    # Logo a primeira espera entre rodadas é seguida da chamada no chat
+    assert linha_do_tempo[:2] == [("espera", 10), ("chat", "claim")]
+    assert sql("SELECT winner FROM raffle_items") == [("fulano_discord",)]
+
+
+def test_depois_de_3_rodadas_sem_premio_a_quarta_tem(conn, repo, streamer, interacao, chat_twitch, redis_teste,
+                                                     monkeypatch, sql):
+    from src.bot.commands.raffle_commands import Raffle
+    linha_do_tempo = []
+    _moeda_sempre_sem_premio(monkeypatch, linha_do_tempo)
+    _viewer_sempre_responde(chat_twitch, redis_teste, streamer, linha_do_tempo)
+    _cadastrar_item(conn, streamer["guild_id"], nome="Teclado")
+    from src.database.postgres.postgres_repository_raffle import PostgresRepositoryRaffle
+    PostgresRepositoryRaffle(conn).insert_items(item="Mouse", weight=50, raffle_id=1, guild_id=streamer["guild_id"])
+    repo.insert_user(streamer["streamer_id"], "d1", "555", "fulano_discord", "fulano")
+
+    _iniciar_sorteio(Raffle(bot=None), interacao)
+
+    # Rodada 1: prêmio garantido. Rodadas 2, 3 e 4: a moeda diz não. Rodada 5: garantida.
+    # Rodada 6: sem itens, o sorteio termina.
+    rodada, claim, winner = ("espera", 10), ("chat", "claim"), ("chat", "winner")
+    assert linha_do_tempo == [rodada, claim, ("espera", 20), winner,
+                              rodada, rodada, rodada,
+                              rodada, claim, ("espera", 20), winner,
+                              rodada]
+    assert sorted(w for (w,) in sql("SELECT winner FROM raffle_items")) == ["fulano_discord", "fulano_discord"]
 
 
 def test_item_sem_resgate_avisa_no_discord_que_volta_a_concorrer(conn, repo, streamer, interacao, chat_twitch):

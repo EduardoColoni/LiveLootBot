@@ -40,6 +40,12 @@ PESO_MAXIMO = 100
 # O menu de remoção do painel mostra no máximo 25 opções (limite do Discord)
 LIMITE_ITENS = 25
 
+# Modo de demonstração (vídeo e apresentação do TCC): a primeira rodada de cada sorteio
+# sempre tem prêmio, e depois de MAX_RODADAS_SEM_PREMIO rodadas seguidas sem prêmio a
+# próxima também tem. Para voltar ao sorteio binário puro, False aqui.
+RODADAS_GARANTIDAS = True
+MAX_RODADAS_SEM_PREMIO = 3
+
 
 class RaffleService:
     def __init__(self, conn=None, guild_id=None):
@@ -64,6 +70,8 @@ class RaffleService:
         - Se não houver claim, tenta re-sorteio até 3 vezes
         """
 
+        rodadas_sem_premio = None  # None: ainda não houve rodada neste sorteio
+
         while True:
             await asyncio.sleep(time_in_seconds)
 
@@ -75,8 +83,11 @@ class RaffleService:
                 print("[Sorteio] Encerrado: sem itens restantes ou interrompido com /parar")
                 break
 
-            # Decide aleatoriamente se haverá sorteio
-            if random.choice([True, False]):
+            # Decide aleatoriamente se haverá sorteio (salvo as rodadas garantidas)
+            garantida = RODADAS_GARANTIDAS and (
+                rodadas_sem_premio is None or rodadas_sem_premio >= MAX_RODADAS_SEM_PREMIO)
+            if garantida or random.choice([True, False]):
+                rodadas_sem_premio = 0
                 winner_resolved = False
                 attempt = 0
                 chamados = []  # discord ids já chamados neste item, na ordem
@@ -95,6 +106,7 @@ class RaffleService:
                     await on_winner_callback(None, item)
 
             else:
+                rodadas_sem_premio += 1
                 print("[Sorteio] Não haverá sorteio nesse turno")
 
     async def make_raffle_bot(self, item, on_winner_callback, chamados):

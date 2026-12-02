@@ -143,10 +143,13 @@ O laço fica em `RaffleService.raffle_loop` e é disparado por `/iniciar_sorteio
 2. A cada rodada: espera o intervalo (`raffle_loop(10, ...)` → 10 s) e chama a função do banco
    `make_raffle(guild_id)`, que escolhe um item **ponderado pelo peso**, entre os itens sem
    ganhador do **cadastro mais recente** (`MAX(raffle_id)`). Sem item → o laço termina.
-3. Sorteio binário: `random.choice([True, False])` decide se há prêmio na rodada.
+3. Sorteio binário: `random.choice([True, False])` decide se há prêmio na rodada. Na branch de
+   demonstração `sorteio_garantido` (ver "Branches"), a primeira rodada de cada sorteio e a
+   rodada depois de 3 seguidas sem prêmio têm prêmio garantido (`RODADAS_GARANTIDAS`,
+   `MAX_RODADAS_SEM_PREMIO`).
 4. Até **3 tentativas** por item (`make_raffle_bot`). Em cada uma: escolhe um viewer (ver
    abaixo), apaga a chave de claim dele no Redis, manda a mensagem `claim` no chat, espera o
-   prazo do `!claim` inteiro (**30 s**, `PRAZO_CLAIM_SEGUNDOS`) e só então consulta o Redis: o
+   prazo do `!claim` inteiro (**20 s**, `PRAZO_CLAIM_SEGUNDOS`) e só então consulta o Redis: o
    ganhador é anunciado no fim do prazo, mesmo que o `!claim` chegue antes. Sem claim: espera
    mais 5 s, manda `resend_claim` e tenta de novo.
 5. Com claim: grava em `raffle_items.winner` o **nome do Discord** do ganhador, manda `winner`
@@ -194,12 +197,12 @@ id do canal e o sorteio usava o id do viewer — coincidia só quando o viewer e
 canal. Os dois ids são necessários: pode haver mais de uma live simultânea com o mesmo viewer.
 
 Mensagens da própria conta do bot são descartadas na entrada do webhook. O texto precisa ser
-**exatamente** `!claim`. A chave expira em `PRAZO_CLAIM_SEGUNDOS + 7` s (**37 s**, `insert_ex` em
+**exatamente** `!claim`. A chave expira em `PRAZO_CLAIM_SEGUNDOS + 7` s (**27 s**, `insert_ex` em
 `twitch_event_sub.py`): precisa viver mais que o prazo, senão um `!claim` dado logo após a
 chamada some antes da conferência.
 
-**`PRAZO_CLAIM_SEGUNDOS`** (30, em `src/core/config.py`) é o valor único das três pontas: a
-espera do bot, o texto da mensagem `claim` ("Digite !claim em até 30 segundos") e a validade da
+**`PRAZO_CLAIM_SEGUNDOS`** (20, em `src/core/config.py`) é o valor único das três pontas: a
+espera do bot, o texto da mensagem `claim` ("Digite !claim em até 20 segundos") e a validade da
 chave. Mudar o prazo é mudar só ele.
 Todo `!claim` é gravado, mas o sorteio só consulta a chave do viewer sorteado.
 
@@ -343,6 +346,13 @@ Branches em andamento, ainda não mescladas no `master`:
   chance Comum/Raro/Lendário ou peso avançado de 1 a 100, remover, concluir), no lugar do
   texto `item:peso`; discord.py atualizado de 2.5.2 para 2.7.1.
 
+**Branch temporária de demonstração: `sorteio_garantido`** (sai da `prazo_claim_30s`). Feita só
+para o vídeo e a apresentação do TCC, para o sorteio não ficar vários turnos parado: a primeira
+rodada de cada `/iniciar_sorteio` sempre tem prêmio, a rodada depois de 3 seguidas sem prêmio
+também, e o prazo do `!claim` cai para 20 s. **Não é para mesclar no `master` sem o autor
+pedir.** Para desligar as rodadas garantidas, `RODADAS_GARANTIDAS = False` em
+`raffle_service.py`.
+
 **Branch parada de propósito: `rotas_manuais_locais`.** Tem a correção do primeiro item de
 "Limitações conhecidas" (rotas de manutenção só em `localhost`, com testes), mas o autor
 decidiu deixá-la **intocada** até a entrega do TCC: **não mesclar, não usar como base de
@@ -418,6 +428,6 @@ A primeira é uma funcionalidade que o TCC descreve e que **vai ser implementada
 TCC fica como está; quem muda é o sistema):
 
 - **A1. Tempos configuráveis pelo criador.** Intervalo entre rodadas (hoje `raffle_loop(10, ...)`
-  em `raffle_commands.py`) e prazo do `!claim` (hoje fixo em `PRAZO_CLAIM_SEGUNDOS = 30`, em
+  em `raffle_commands.py`) e prazo do `!claim` (hoje fixo em `PRAZO_CLAIM_SEGUNDOS = 20`, em
   `config.py`, que já alimenta a espera, a mensagem do chat e a validade no Redis). O número de
   tentativas (3) já bate com o TCC.
