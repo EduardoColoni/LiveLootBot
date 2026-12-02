@@ -111,6 +111,33 @@ def test_sorteio_com_espectador_grava_o_ganhador(conn, repo, streamer, interacao
 
 
 
+def test_bot_espera_30_segundos_pelo_claim_antes_de_conferir(conn, repo, streamer, interacao, chat_twitch,
+                                                            redis_teste, monkeypatch):
+    """Registra, na ordem, as esperas do laço e as mensagens do chat."""
+    from src.bot.commands.raffle_commands import Raffle
+    from src.bot.services import raffle_service
+    linha_do_tempo = []
+
+    async def espera(segundos):
+        linha_do_tempo.append(("espera", segundos))
+
+    monkeypatch.setattr(raffle_service, "asyncio", types.SimpleNamespace(sleep=espera, to_thread=asyncio.to_thread))
+    _cadastrar_item(conn, streamer["guild_id"])
+    repo.insert_user(streamer["streamer_id"], "d1", "555", "fulano_discord", "fulano")
+
+    def viewer_responde(params):
+        linha_do_tempo.append(("chat", params["message_control"]))
+        if params["message_control"] == "claim":
+            redis_teste.set(f"claim:twitch:{streamer['platform_id']}:555", "fulano", ex=60)
+    chat_twitch.ao_enviar = viewer_responde
+
+    _iniciar_sorteio(Raffle(bot=None), interacao)
+
+    chamada = linha_do_tempo.index(("chat", "claim"))
+    assert linha_do_tempo[chamada + 1] == ("espera", 30)
+    assert linha_do_tempo[chamada + 2] == ("chat", "winner")
+
+
 def test_item_sem_resgate_avisa_no_discord_que_volta_a_concorrer(conn, repo, streamer, interacao, chat_twitch):
     """Depois de 3 tentativas sem !claim, o Discord não pode receber o aviso de fim do sorteio."""
     from src.bot.commands.raffle_commands import Raffle

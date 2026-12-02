@@ -46,7 +46,15 @@ def test_claim_grava_a_chave_com_canal_e_viewer(api, redis_teste):
 
     assert r.status_code == 200
     assert redis_teste.get("claim:twitch:111:555") == b"fulano"
-    assert 0 < redis_teste.ttl("claim:twitch:111:555") <= 17
+
+
+def test_claim_dado_logo_apos_a_chamada_ainda_vale_na_conferencia(api, redis_teste):
+    """O sorteio só confere o !claim no fim do prazo: a chave precisa viver mais que ele."""
+    from src.core.config import PRAZO_CLAIM_SEGUNDOS
+
+    enviar_evento(api, SEGREDO_WEBHOOK, "notification", mensagem_de_chat("111", "555", "!claim"))
+
+    assert redis_teste.ttl("claim:twitch:111:555") > PRAZO_CLAIM_SEGUNDOS
 
 
 def test_mensagem_comum_nao_grava_claim(api, redis_teste):

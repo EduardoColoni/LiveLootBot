@@ -4,7 +4,7 @@ import hmac
 import hashlib
 import json
 
-from src.core.config import twitch
+from src.core.config import twitch, PRAZO_CLAIM_SEGUNDOS
 from src.core.criptografia import get_webhook_secret
 from src.database.redis.connection.redis_connection import RedisConnectionHandle
 from src.database.redis.redis_repository import RedisRepository
@@ -75,7 +75,9 @@ class TwitchEventSubController:
             redis_key = f"claim:twitch:{broadcaster_id}:{chatter_id}"
 
             if chatter_message == "!claim":
-                redis_repository.insert_ex(redis_key, chatter_user_name, 17)
+                # Vive mais que o prazo: um !claim dado logo após a chamada
+                # ainda precisa estar aqui quando o sorteio conferir
+                redis_repository.insert_ex(redis_key, chatter_user_name, PRAZO_CLAIM_SEGUNDOS + 7)
                 print("[Chat] !claim recebido e registrado")
 
         return {"status": "ok"}

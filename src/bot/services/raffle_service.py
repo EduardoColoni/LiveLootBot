@@ -2,7 +2,7 @@ import random
 import asyncio
 from functools import partial
 
-from src.core.config import twitch
+from src.core.config import twitch, PRAZO_CLAIM_SEGUNDOS
 
 import uuid
 import urllib.parse
@@ -126,8 +126,8 @@ class RaffleService:
 
         await asyncio.to_thread(partial(self.send_winner_message, viewer, streamer_id, item_name, "claim"))
 
-        # Aguarda 60 segundos para o usuário dar claim
-        await asyncio.sleep(10)
+        # Espera o prazo do !claim inteiro e só então confere
+        await asyncio.sleep(PRAZO_CLAIM_SEGUNDOS)
 
         user_claim = self.get_redis_key(claim_key)
 

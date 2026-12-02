@@ -145,8 +145,10 @@ O laço fica em `RaffleService.raffle_loop` e é disparado por `/iniciar_sorteio
    ganhador do **cadastro mais recente** (`MAX(raffle_id)`). Sem item → o laço termina.
 3. Sorteio binário: `random.choice([True, False])` decide se há prêmio na rodada.
 4. Até **3 tentativas** por item (`make_raffle_bot`). Em cada uma: escolhe um viewer (ver
-   abaixo), apaga a chave de claim dele no Redis, manda a mensagem `claim` no chat, espera
-   **10 s** e consulta o Redis. Sem claim: espera mais 5 s, manda `resend_claim` e tenta de novo.
+   abaixo), apaga a chave de claim dele no Redis, manda a mensagem `claim` no chat, espera o
+   prazo do `!claim` inteiro (**30 s**, `PRAZO_CLAIM_SEGUNDOS`) e só então consulta o Redis: o
+   ganhador é anunciado no fim do prazo, mesmo que o `!claim` chegue antes. Sem claim: espera
+   mais 5 s, manda `resend_claim` e tenta de novo.
 5. Com claim: grava em `raffle_items.winner` o **nome do Discord** do ganhador, manda `winner`
    no chat da Twitch e anuncia no canal do Discord.
 6. Três tentativas sem claim: manda `not-claim` no chat e avisa no Discord que o item volta a
@@ -192,7 +194,13 @@ id do canal e o sorteio usava o id do viewer — coincidia só quando o viewer e
 canal. Os dois ids são necessários: pode haver mais de uma live simultânea com o mesmo viewer.
 
 Mensagens da própria conta do bot são descartadas na entrada do webhook. O texto precisa ser
-**exatamente** `!claim`. A chave expira em **17 s** (`insert_ex` em `twitch_event_sub.py`).
+**exatamente** `!claim`. A chave expira em `PRAZO_CLAIM_SEGUNDOS + 7` s (**37 s**, `insert_ex` em
+`twitch_event_sub.py`): precisa viver mais que o prazo, senão um `!claim` dado logo após a
+chamada some antes da conferência.
+
+**`PRAZO_CLAIM_SEGUNDOS`** (30, em `src/core/config.py`) é o valor único das três pontas: a
+espera do bot, o texto da mensagem `claim` ("Digite !claim em até 30 segundos") e a validade da
+chave. Mudar o prazo é mudar só ele.
 Todo `!claim` é gravado, mas o sorteio só consulta a chave do viewer sorteado.
 
 O segredo do HMAC vem de `TWITCH_WEBHOOK_SECRET` no `src/.env`. A Twitch assina com o segredo
@@ -326,8 +334,11 @@ Em seguida, por PR:
 - `telas_estilizadas`: páginas dos callbacks de OAuth com o visual do bot (template único,
   CSS próprio), e o callback do streamer deixa de responder `null` quando a Twitch recusa o code.
 
-Branch em andamento, ainda não mesclada no `master`:
+Branches em andamento, ainda não mescladas no `master`:
 
+- `prazo_claim_30s` (sai da `cadastro_itens_painel` e é mesclada depois dela): prazo do
+  `!claim` de 10 s para 30 s num valor só (`PRAZO_CLAIM_SEGUNDOS`), com a mensagem do chat
+  anunciando o prazo real (fecha o A4) e a validade da chave no Redis acompanhando.
 - `cadastro_itens_painel`: o `/registrar_itens` vira um painel com botões (adicionar com
   chance Comum/Raro/Lendário ou peso avançado de 1 a 100, remover, concluir), no lugar do
   texto `item:peso`; discord.py atualizado de 2.5.2 para 2.7.1.
@@ -407,13 +418,6 @@ A primeira é uma funcionalidade que o TCC descreve e que **vai ser implementada
 TCC fica como está; quem muda é o sistema):
 
 - **A1. Tempos configuráveis pelo criador.** Intervalo entre rodadas (hoje `raffle_loop(10, ...)`
-  em `raffle_commands.py`) e prazo do `!claim` (hoje `asyncio.sleep(10)` + `sleep(5)` em
-  `make_raffle_bot` e TTL de 17 s em `twitch_event_sub.py`). O número de tentativas (3) já
-  bate com o TCC.
-
-Outros pontos:
-
-- **A4. Prazo anunciado no chat.** A mensagem `claim` diz "Digite !claim em até 1 minuto"
-  (`message_map` em `twitch_chatters_routes.py`), mas a espera real é ~10 s. **A espera curta é
-  proposital, para agilizar os testes do autor** — não "corrigir" sozinho. Resolver junto com
-  o A1, mostrando o prazo configurado.
+  em `raffle_commands.py`) e prazo do `!claim` (hoje fixo em `PRAZO_CLAIM_SEGUNDOS = 30`, em
+  `config.py`, que já alimenta a espera, a mensagem do chat e a validade no Redis). O número de
+  tentativas (3) já bate com o TCC.

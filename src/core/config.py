@@ -39,6 +39,11 @@ api_config = {
     'URL_BASE': os.getenv('URL_BASE', 'localhost')
 }
 
+# Prazo para o viewer sorteado digitar !claim. Um valor só para as três pontas: o
+# bot espera esse tempo, a mensagem do chat anuncia esse tempo e o webhook guarda
+# o !claim por um pouco mais, para ele ainda valer na conferência.
+PRAZO_CLAIM_SEGUNDOS = 30
+
 # Chave Fernet que cifra os tokens antes de irem para o banco.
 # Sem valor padrão: sem ela a aplicação não lê nem grava tokens.
 crypto_config = {

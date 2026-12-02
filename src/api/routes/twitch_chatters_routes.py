@@ -7,6 +7,7 @@ from src.database.postgres.postgres_repository_auth import PostgresRepositoryAut
 from src.database.postgres.connection.postgres_connection import PostgresPool
 from src.core.config import twitch
 from src.core.config import api_config
+from src.core.config import PRAZO_CLAIM_SEGUNDOS
 
 
 class TwitchChattersController:
@@ -99,7 +100,7 @@ class TwitchChattersController:
 
             # Constrói o corpo da mensagem
             message_map = {
-                "claim": f"🎯 @{user_name}, você foi sorteado para o item: {item_name}! Digite !claim em até 1 minuto para garantir seu prêmio! 🕹️",
+                "claim": f"🎯 @{user_name}, você foi sorteado para o item: {item_name}! Digite !claim em até {PRAZO_CLAIM_SEGUNDOS} segundos para garantir seu prêmio! 🕹️",
                 "resend_claim": f"⚠️ @{user_name} não deu !claim! O item {item_name} será sorteado novamente 🔄🎮",
                 "winner": f"🏆 @{user_name} confirmou o !claim! Você ganhou o item: {item_name} 🎉✨",
                 "not-claim": f"❌ Ninguém deu !claim no item {item_name} após 3 tentativas! Um novo item será sorteado 🎲🔥"
